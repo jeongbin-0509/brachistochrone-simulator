@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>최단 시간 강하 경로(브라키스토크론) 탐구 시뮬레이터</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif; }
+    body { margin: 0; background: #090d16; color: #f8fafc; padding: 20px; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 14px; }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .badge { font-size: 0.8rem; background: #1e293b; color: #7dd3fc; padding: 4px 10px; border-radius: 999px; border: 1px solid #334155; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #111827; border: 1px solid #1f2937; padding: 12px 14px; border-radius: 12px; margin-bottom: 14px; }
+    button { border: none; border-radius: 8px; padding: 9px 14px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
+    .primary { background: #38bdf8; color: #082f49; }
+    .secondary { background: #1f2937; color: #e5e7eb; border: 1px solid #374151; }
+    .toggle.on { background: #7c3aed; color: #fff; }
+    .toggle.off { background: #1f2937; color: #9ca3af; }
+    select { background: #090d16; color: #f8fafc; border: 1px solid #374151; border-radius: 8px; padding: 7px 10px; font-size: 0.88rem; }
+    canvas { width: 100%; height: 420px; background: #030712; border: 1px solid #1f2937; border-radius: 14px; display: block; cursor: crosshair; }
+    .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; font-size: 0.86rem; color: #cbd5e1; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 14px; }
+    .label { font-size: 0.82rem; color: #9ca3af; }
+    .val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; }
+    .subval { font-size: 0.82rem; color: #94a3b8; margin-top: 4px; }
+    .explain { margin-top: 14px; background: #0f172a; border: 1px solid #1e3a8a; border-radius: 12px; padding: 14px 16px; line-height: 1.65; font-size: 0.9rem; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>최단 시간 탈출 경로 시뮬레이터</h1>
+      <span class="badge">수학과 탐구 · 브라키스토크론 vs 직선</span>
+    </div>
+
+    <div class="toolbar">
+      <button class="primary" id="runBtn">레이싱 시작</button>
+      <button class="secondary" id="resetBtn">초기화</button>
+      <button class="toggle on" id="drawBtn">직접 곡선 그리기: ON</button>
+      <label style="font-size:0.88rem;color:#cbd5e1;">
+        중력(g):
+        <select id="gSelect">
+          <option value="9.8">지구 (9.8 m/s²)</option>
+          <option value="1.62">달 (1.62 m/s²)</option>
+          <option value="3.72">화성 (3.72 m/s²)</option>
+          <option value="24.79">목성 (24.79 m/s²)</option>
+        </select>
+      </label>
+    </div>
+
+    <canvas id="board" width="940" height="420"></canvas>
+
+    <div class="legend">
+      <span><i class="dot" style="background:#fb7185;"></i>직선 경로</span>
+      <span><i class="dot" style="background:#38bdf8;"></i>사이클로이드(최단강하) 경로</span>
+      <span><i class="dot" style="background:#4ade80;"></i>내가 그린 곡선 경로</span>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">직선 경로</div>
+        <div class="val" id="tStraight" style="color:#fb7185;">대기 중</div>
+        <div class="subval" id="vStraight">속력: 0.00 m/s</div>
+      </div>
+      <div class="card">
+        <div class="label">사이클로이드 경로</div>
+        <div class="val" id="tCycloid" style="color:#38bdf8;">대기 중</div>
+        <div class="subval" id="vCycloid">속력: 0.00 m/s</div>
+      </div>
+      <div class="card">
+        <div class="label">내 곡선 경로</div>
+        <div class="val" id="tCustom" style="color:#4ade80;">대기 중</div>
+        <div class="subval" id="vCustom">속력: 0.00 m/s</div>
+      </div>
+    </div>
+
+    <div class="explain">
+      <strong>핵심 수학 원리:</strong> 출발점과 도착점을 잇는 기하학적 최단 거리는 '직선'이지만, 중력 아래에서 가장 빨리 도착하는 경로는 '사이클로이드(최단강하곡선)'입니다. 높이 $h$만큼 낙하할 때 속력은 $v = \sqrt{2gh}$로 커지므로, 초반에 가파르게 내려와 속력을 먼저 확보하는 곡선이 전체 이동 시간을 줄입니다.
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const start = { x: 85, y: 75 };
+    const end = { x: 850, y: 345 };
+    const mPerPx = 0.0045;
+
+    let canDraw = true;
+    let drawing = false;
+    let rawPts = [];
+    let paths = { straight: [], cycloid: [], custom: [] };
+    let cars = [];
+    let raf = null;
+    let prevTime = null;
+
+    function resample(pts, n = 450) {
+      if (!pts || pts.length < 2) return [];
+      const dist = [0];
+      for (let i = 1; i < pts.length; i++) {
+        dist.push(dist[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+      }
+      const total = dist[dist.length - 1];
+      if (total === 0) return [pts[0]];
+      const out = [];
+      let j = 0;
+      for (let k = 0; k <= n; k++) {
+        const target = (k / n) * total;
+        while (j < dist.length - 2 && dist[j + 1] < target) j++;
+        const len = dist[j + 1] - dist[j];
+        const ratio = len > 0 ? (target - dist[j]) / len : 0;
+        out.push({
+          x: pts[j].x + (pts[j + 1].x - pts[j].x) * ratio,
+          y: pts[j].y + (pts[j + 1].y - pts[j].y) * ratio
+        });
+      }
+      return out;
+    }
+
+    function makeStraight() {
+      const arr = [];
+      for (let i = 0; i <= 450; i++) {
+        const t = i / 450;
+        arr.push({ x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t });
+      }
+      return arr;
+    }
+
+    function makeCycloid() {
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const target = dy / dx;
+      let lo = 0.2, hi = Math.PI * 2 - 0.05;
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) / 2;
+        const r = (1 - Math.cos(mid)) / (mid - Math.sin(mid));
+        if (r > target) lo = mid; else hi = mid;
+      }
+      const thEnd = (lo + hi) / 2;
+      const a = dx / (thEnd - Math.sin(thEnd));
+      const arr = [];
+      for (let i = 0; i <= 450; i++) {
+        const th = (i / 450) * thEnd;
+        arr.push({ x: start.x + a * (th - Math.sin(th)), y: start.y + a * (1 - Math.cos(th)) });
+      }
+      return arr;
+    }
+
+    function makeDefaultCustom() {
+      const arr = [];
+      for (let i = 0; i <= 450; i++) {
+        const t = i / 450;
+        const x = start.x + (end.x - start.x) * t;
+        const y = start.y + (end.y - start.y) * t + Math.sin(Math.PI * t) * 50;
+        arr.push({ x, y: Math.min(canvas.height - 20, y) });
+      }
+      return arr;
+    }
+
+    function setup() {
+      paths.straight = makeStraight();
+      paths.cycloid = makeCycloid();
+      paths.custom = rawPts.length >= 2 ? resample(rawPts) : makeDefaultCustom();
+      resetSim();
+    }
+
+    function resetSim() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+      prevTime = null;
+      cars = [
+        { pts: paths.straight, color: "#fb7185", tId: "tStraight", vId: "vStraight", idx: 0, elapsed: 0, done: false, speed: 0 },
+        { pts: paths.cycloid, color: "#38bdf8", tId: "tCycloid", vId: "vCycloid", idx: 0, elapsed: 0, done: false, speed: 0 },
+        { pts: paths.custom, color: "#4ade80", tId: "tCustom", vId: "vCustom", idx: 0, elapsed: 0, done: false, speed: 0 }
+      ];
+      ["tStraight", "tCycloid", "tCustom"].forEach(id => document.getElementById(id).textContent = "대기 중");
+      ["vStraight", "vCycloid", "vCustom"].forEach(id => document.getElementById(id).textContent = "속력: 0.00 m/s");
+      render();
+    }
+
+    function drawLine(pts, color, w) {
+      if (!pts || pts.length < 2) return;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawLine(paths.straight, "rgba(251, 113, 133, 0.55)", 2.5);
+      drawLine(paths.cycloid, "rgba(56, 189, 248, 0.65)", 3);
+      drawLine(paths.custom, "rgba(74, 222, 128, 0.8)", 3.5);
+
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath(); ctx.arc(start.x, start.y, 7, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath(); ctx.arc(end.x, end.y, 7, 0, Math.PI * 2); ctx.fill();
+
+      for (const c of cars) {
+        const p = c.pts[Math.min(Math.floor(c.idx), c.pts.length - 1)];
+        if (!p) continue;
+        ctx.fillStyle = c.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    function tick(now) {
+      if (!prevTime) prevTime = now;
+      const dt = Math.min((now - prevTime) / 1000, 0.05);
+      prevTime = now;
+      const g = parseFloat(document.getElementById("gSelect").value);
+      let active = false;
+
+      for (const c of cars) {
+        if (c.done) continue;
+        active = true;
+        c.elapsed += dt;
+
+        const i = Math.min(Math.floor(c.idx), c.pts.length - 1);
+        const cur = c.pts[i];
+        const h = Math.max(0, cur.y - start.y) * mPerPx;
+        const v = Math.max(0.35, Math.sqrt(2 * g * h));
+        c.speed = v;
+
+        const nxt = c.pts[Math.min(i + 1, c.pts.length - 1)];
+        const seg = Math.max(0.5, Math.hypot(nxt.x - cur.x, nxt.y - cur.y));
+        c.idx += ((v / mPerPx) * dt) / seg;
+
+        document.getElementById(c.vId).textContent = `속력: ${v.toFixed(2)} m/s`;
+        if (c.idx >= c.pts.length - 1) {
+          c.idx = c.pts.length - 1;
+          c.done = true;
+          document.getElementById(c.tId).textContent = `${c.elapsed.toFixed(2)}초`;
+        }
+      }
+
+      render();
+      if (active) raf = requestAnimationFrame(tick);
+      else raf = null;
+    }
+
+    function pointerPos(e) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - r.left) * canvas.width) / r.width,
+        y: ((e.clientY - r.top) * canvas.height) / r.height
+      };
+    }
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (!canDraw) return;
+      drawing = true;
+      rawPts = [start, pointerPos(e)];
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+      if (!canDraw || !drawing) return;
+      rawPts.push(pointerPos(e));
+      paths.custom = resample([...rawPts, end]);
+      render();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!drawing) return;
+      drawing = false;
+      if (rawPts.length >= 2) {
+        rawPts.push(end);
+        paths.custom = resample(rawPts);
+        resetSim();
+      }
+    });
+
+    document.getElementById("runBtn").addEventListener("click", () => {
+      resetSim();
+      raf = requestAnimationFrame(tick);
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      rawPts = [];
+      setup();
+    });
+
+    document.getElementById("drawBtn").addEventListener("click", (e) => {
+      canDraw = !canDraw;
+      e.target.textContent = canDraw ? "직접 곡선 그리기: ON" : "직접 곡선 그리기: OFF";
+      e.target.classList.toggle("on", canDraw);
+      e.target.classList.toggle("off", !canDraw);
+    });
+
+    setup();
+  </script>
+</body>
+</html>
